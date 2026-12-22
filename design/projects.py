@@ -19,7 +19,7 @@ NOTES = {
     "Minerva-": "Notes that link themselves by meaning",
     "NutriSense-Ai": "A supplement catalogue you can question",
 }
-LOGOS = {"TypeScript": "typescript", "Python": "python"}
+LOGOS = {"TypeScript": "typescript", "JavaScript": "javascript", "Python": "python"}
 MARKUP = {"CSS", "HTML", "SCSS", "Dockerfile", "Shell", "Makefile", "Mako", "Procfile"}
 
 
@@ -57,7 +57,8 @@ def chip(language):
 
 def row(repo, languages):
     name = repo["name"]
-    title = html.escape(name.strip("-").replace("-", " "))
+    words = re.split(r"[-_]+", name.strip("-_"))
+    title = html.escape(" ".join("AI" if w.lower() == "ai" else w if w != w.lower() else w.capitalize() for w in words))
     about = html.escape(repo["description"] or NOTES.get(name, ""))
     main = [l for l in sorted(languages, key=languages.get, reverse=True) if l not in MARKUP][:3]
     topics = [f"<code>{html.escape(t)}</code>" for t in repo.get("topics", [])[:4]]
