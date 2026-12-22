@@ -1,0 +1,82 @@
+"""Writes the project table in README.md from the owner's public repositories.
+
+Runs in .github/workflows/projects.yml. A repository's own GitHub description and
+topics are used; NOTES only fills in for the ones that have no description yet.
+"""
+import html
+import json
+import os
+import re
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+README = Path(__file__).parent.parent / "README.md"
+NOTES = {
+    "toyota-ai-platform": "Chat to find your car, then paint it in 3D",
+    "Minerva-": "Notes that link themselves by meaning",
+    "NutriSense-Ai": "A supplement catalogue you can question",
+}
+LOGOS = {"TypeScript": "typescript", "Python": "python"}
+MARKUP = {"CSS", "HTML", "SCSS", "Dockerfile", "Shell", "Makefile", "Mako", "Procfile"}
+
+
+def api(path):
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "profile-readme"}
+    if os.environ.get("GITHUB_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+    return json.load(urllib.request.urlopen(urllib.request.Request("https://api.github.com" + path, headers=headers), timeout=30))
+
+
+def repositories(owner):
+    found, page = [], 1
+    while True:
+        batch = api(f"/users/{owner}/repos?type=owner&per_page=100&page={page}")
+        found += batch
+        if len(batch) < 100:
+            break
+        page += 1
+    keep = [r for r in found if not (r["private"] or r["fork"] or r["archived"]) and r["name"].lower() != owner.lower()]
+    return sorted(keep, key=lambda r: r["pushed_at"], reverse=True)
+
+
+def chip(language):
+    if language in LOGOS:
+        return f'<img src="design/logos/{LOGOS[language]}.svg" width="18" height="18" alt="{language}" title="{language}">'
+    return f"<code>{html.escape(language)}</code>"
+
+
+def row(repo, languages):
+    name = repo["name"]
+    title = html.escape(name.strip("-").replace("-", " "))
+    about = html.escape(repo["description"] or NOTES.get(name, ""))
+    main = [l for l in sorted(languages, key=languages.get, reverse=True) if l not in MARKUP][:3]
+    topics = [f"<code>{html.escape(t)}</code>" for t in repo.get("topics", [])[:4]]
+    built = " ".join([chip(l) for l in main] + topics)
+    live = f'<br><a href="{html.escape(repo["homepage"])}">Live site</a>' if (repo.get("homepage") or "").startswith("https://") else ""
+    stars = f"★ {repo['stargazers_count']}" if repo["stargazers_count"] else "–"
+    updated = f"{datetime.fromisoformat(repo['pushed_at'].replace('Z', '+00:00')):%b %Y}"
+    return (f'<tr>\n<td><a href="{repo["html_url"]}"><b>{title}</b></a>{live}</td>\n<td>{about or "–"}</td>\n'
+            f'<td>{built or "–"}</td>\n<td align="center">{stars}</td>\n<td align="right"><sub>{updated}</sub></td>\n</tr>')
+
+
+def table(rows):
+    head = ('<table width="100%">\n<thead>\n<tr><th align="left" width="22%">Project</th><th align="left" width="40%">What it does</th>'
+            '<th align="left" width="18%">Built with</th><th width="9%">Stars</th><th align="right" width="11%">Updated</th></tr>\n</thead>\n<tbody>')
+    return "\n".join([head, *rows, "</tbody>\n</table>"])
+
+
+def write(rows):
+    start, end = "<!-- projects:start -->", "<!-- projects:end -->"
+    text = README.read_text()
+    new = re.sub(f"{start}.*?{end}", lambda _: f"{start}\n{table(rows)}\n{end}", text, flags=re.S)
+    README.write_text(new)
+
+
+if __name__ == "__main__":
+    owner = os.environ.get("GITHUB_REPOSITORY_OWNER", "Boudhim-Badr-Eddine")
+    repos = repositories(owner)
+    if not repos:
+        raise SystemExit("No public repositories returned; leaving the table as it is.")
+    write([row(r, api(f"/repos/{r['full_name']}/languages")) for r in repos])
+    print(f"{len(repos)} projects listed")

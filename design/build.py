@@ -5,11 +5,10 @@
 """Draws every panel of the profile into assets/. Run with: uv run design/build.py
 
 Each section has its own art direction and typeface: 1-bit desktop, printed
-editorial, glass over aurora, race poster, star chart, wellness app, arcade.
+editorial, glass over aurora, arcade. The project table is made by projects.py.
 """
 import base64
 import math
-import random
 import re
 from pathlib import Path
 
@@ -152,85 +151,7 @@ def stack(mobile):
     return svg(W, H, "Toolkit: " + ", ".join(t for _, t in TOOLS), body, css)
 
 
-# ------------------------------------------------ 4. Toyota: race poster
-def wheel(x, y, r):
-    spokes = "".join(f'<path d="M0 0L{n(r * .62 * math.cos(a))} {n(r * .62 * math.sin(a))}" stroke="#d9dbe0" stroke-width="5"/>' for a in (i * math.tau / 5 for i in range(5)))
-    return (f'<g transform="translate({x} {y})"><circle r="{r}" fill="#0b0b0d" stroke="#fff" stroke-width="3"/><g class="spin"><circle r="{n(r * .66)}" fill="none" stroke="#d9dbe0" stroke-width="3"/>{spokes}</g><circle r="6" fill="#EB0A1E"/></g>')
-
-
-def toyota(mobile):
-    W, H = (620, 600) if mobile else (1080, 380)
-    body = f'<rect width="{W}" height="{H}" fill="#0B0B0D"/><path d="M{W * (.0 if mobile else .56)} {H}L{W * (.34 if mobile else .72)} {0 if not mobile else 250}H{W}V{H}Z" fill="#EB0A1E"/>'
-    r = random.Random(7)
-    for i in range(16):
-        y, ln = r.uniform(20, H - 20), r.uniform(50, 180)
-        body += f'<rect class="rush" style="animation-delay:-{r.uniform(0, 1.6):.2f}s;animation-duration:{r.uniform(.7, 1.5):.2f}s" x="{W}" y="{n(y)}" width="{n(ln)}" height="{r.choice([2, 2, 3])}" fill="#fff" opacity=".35"/>'
-    car = ('<path d="M10 108C8 88 20 78 52 72L112 62C150 30 190 12 252 12C312 12 350 34 392 62C440 68 476 76 486 92L490 112Q488 122 476 122H438A44 44 0 0 0 350 122H160A44 44 0 0 0 72 122H24Q10 122 10 108Z" fill="#0B0B0D" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>'
-           '<path d="M134 62C164 36 196 24 240 23V62ZM256 23C304 24 336 40 368 62H256Z" fill="#fff" opacity=".92"/>'
-           '<path d="M20 90h34l-6 12H18z" fill="#FFD66B"/><path d="M452 84h30l6 14h-30z" fill="#EB0A1E"/><path d="M112 96H430" stroke="#EB0A1E" stroke-width="4"/>')
-    cs = 1.0 if mobile else 1.02
-    cx, cy = (62, 318) if mobile else (538, 148)
-    body += f'<g transform="translate({cx} {cy}) scale({cs})"><ellipse cx="250" cy="168" rx="255" ry="10" fill="#000" opacity=".55"/><g class="bob">{car}</g>{wheel(116, 124, 38)}{wheel(394, 124, 38)}</g>'
-    x = 40 if mobile else 56
-    body += T("REACT THREE FIBER  /  FASTAPI  /  GEMINI", x, 66 if mobile else 92, 24, "#EB0A1E", "race", track=2)
-    body += T("TOYOTA AI", x - 4, 172 if mobile else 204, 118, "#fff", "race")
-    body += T("Chat to find your car.", x, 222 if mobile else 254, 36, "#d9dbe0", "race") + T("Then paint it in 3D.", x, 264 if mobile else 296, 36, "#d9dbe0", "race")
-    size, y = (34, 560) if mobile else (26, 346)
-    label, w = text("OPEN REPO", x, y, size, "#fff", "race", track=2)
-    ay, ax = y - size * .36, x + w + 14
-    body += label + f'<path d="M{n(ax)} {n(ay)}h30m-10 -9l11 9l-11 9" fill="none" stroke="#fff" stroke-width="4"/>'
-    css = (f"@keyframes rush{{to{{transform:translateX(-{W + 200}px)}}}}.rush{{animation:rush 1s linear infinite}}"
-           "@keyframes spin{to{transform:rotate(-360deg)}}.spin{animation:spin .7s linear infinite}"
-           "@keyframes bob{50%{transform:translateY(3px)}}.bob{animation:bob .35s ease-in-out infinite}")
-    return svg(W, H, "Toyota AI: chat to find your car, then paint it in 3D", body, css, radius=14)
-
-
-# ------------------------------------------------ 5. Minerva: star chart of notes
-def minerva():
-    W, H = 520, 620
-    body = f'<rect width="{W}" height="{H}" fill="#1B1440"/>'
-    pts = [(96, 120), (228, 68), (382, 108), (444, 214), (300, 190), (170, 232), (72, 300), (262, 316), (412, 328)]
-    edges = [(0, 1), (1, 4), (4, 2), (2, 3), (4, 5), (5, 0), (5, 6), (5, 7), (4, 7), (7, 8), (3, 8)]
-    for k, (a, b) in enumerate(edges):
-        (x1, y1), (x2, y2) = pts[a], pts[b]
-        body += f'<path d="M{x1} {y1}L{x2} {y2}" stroke="#6F5FD6" stroke-width="1.4" opacity=".65"/>'
-        body += f'<path class="signal" style="animation-delay:{k * .55:.2f}s" d="M{x1} {y1}L{x2} {y2}" stroke="#F4D58D" stroke-width="2.6" stroke-linecap="round" pathLength="100"/>'
-    for i, (x, y) in enumerate(pts):
-        r = 11 if i in (4, 5, 7) else 7
-        body += f'<circle class="halo" style="animation-delay:{i * .45:.2f}s" cx="{x}" cy="{y}" r="{r * 2.6}" fill="#B9A8FF"/><circle cx="{x}" cy="{y}" r="{r}" fill="#F5F0FF"/>'
-    body += T("Minerva", 40, 456, 108, "#F5F0FF", "serif-italic")
-    body += T("Notes that link themselves", 42, 506, 30, "#D6CCFF", "serif") + T("by meaning.", 42, 540, 30, "#D6CCFF", "serif")
-    body += T("PGVECTOR · LANGCHAIN · GEMINI", 42, 586, 15, "#F4D58D", "grotesk", track=2)
-    css = ("@keyframes signal{0%{stroke-dashoffset:12;opacity:1}30%{stroke-dashoffset:-100;opacity:1}31%,100%{opacity:0}}.signal{stroke-dasharray:12 200;opacity:0;animation:signal 6s linear infinite}"
-           "@keyframes halo{0%,100%{opacity:.05}50%{opacity:.28}}.halo{opacity:.1;animation:halo 4s ease-in-out infinite}")
-    return svg(W, H, "Minerva: notes that link themselves by meaning", body, css)
-
-
-# ------------------------------------------------ 6. NutriSense: wellness app
-def nutri():
-    W, H = 520, 620
-    body = f'<rect width="{W}" height="{H}" fill="#DDF5E8"/><circle class="breathe" cx="392" cy="118" r="150" fill="#BDEBD3"/><circle class="breathe" style="animation-delay:-3s" cx="80" cy="250" r="96" fill="#FFE2C7"/>'
-    for i, (x, y, rot, c, s) in enumerate([(152, 148, -34, "#FF7A59", 1.25), (356, 96, 28, "#0F9D6B", .85), (440, 268, 62, "#FFB020", .9), (114, 290, 18, "#5B7CFA", .7)]):
-        body += (f'<g transform="translate({x} {y}) scale({s})"><g class="drift" style="animation-delay:-{i * 1.3:.1f}s"><g transform="rotate({rot})">'
-                 f'<rect x="-58" y="-24" width="116" height="52" rx="26" fill="#0B3B2C" opacity=".09" transform="translate(0 14)"/>'
-                 f'<path d="M0 -26H-32A26 26 0 0 0 -32 26H0Z" fill="{c}"/><path d="M0 -26H32A26 26 0 0 1 32 26H0Z" fill="#fff"/><path d="M-40 -15H-10" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".55"/></g></g></g>')
-    # a chat bubble that answers
-    body += '<g transform="translate(196 196)"><path d="M0 0h150a26 26 0 0 1 0 52H20L2 66V46A26 26 0 0 1 0 0Z" fill="#fff"/>' + "".join(
-        f'<circle class="dot" style="animation-delay:{i * .18:.2f}s" cx="{56 + i * 30}" cy="26" r="7" fill="#0F9D6B"/>' for i in range(3)) + "</g>"
-    body += T("NutriSense AI", 40, 440, 54, "#0B3B2C", "soft")
-    body += T("Ask your supplement", 42, 490, 27, "#2F6B57", "soft-medium") + T("catalogue anything.", 42, 524, 27, "#2F6B57", "soft-medium")
-    x = 42
-    for tag in ("Next.js", "Express", "MongoDB"):
-        label, w = text(tag, x + 16, 583, 17, "#0B3B2C", "soft")
-        body += f'<rect x="{n(x)}" y="560" width="{n(w + 32)}" height="34" rx="17" fill="#fff"/>' + label
-        x += w + 42
-    css = ("@keyframes drift{50%{transform:translateY(-18px) rotate(7deg)}}.drift{animation:drift 5s ease-in-out infinite}"
-           "@keyframes breathe{50%{transform:scale(1.08)}}.breathe{animation:breathe 6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}"
-           "@keyframes dot{0%,60%,100%{transform:none;opacity:.35}30%{transform:translateY(-7px);opacity:1}}.dot{animation:dot 1.3s ease-in-out infinite}")
-    return svg(W, H, "NutriSense AI: ask your supplement catalogue anything", body, css)
-
-
-# ------------------------------------------------ 7. snake: arcade marquee
+# ------------------------------------------------ 4. snake: arcade marquee
 def arcade(mobile):
     W, H = (620, 130) if mobile else (1080, 130)
     body = f'<rect width="{W}" height="{H}" fill="#12061F"/>'
@@ -247,8 +168,8 @@ def arcade(mobile):
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    panels = {"minerva": minerva(), "nutrisense": nutri()}
+    panels = {}
     for suffix, m in (("", False), ("-mobile", True)):
-        panels |= {k + suffix: f(m) for k, f in dict(hero=hero, about=about, stack=stack, toyota=toyota, arcade=arcade).items()}
+        panels |= {k + suffix: f(m) for k, f in dict(hero=hero, about=about, stack=stack, arcade=arcade).items()}
     for name, content in panels.items():
         (OUT / f"{name}.svg").write_text(content)
