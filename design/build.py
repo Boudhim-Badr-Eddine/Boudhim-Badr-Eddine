@@ -120,14 +120,14 @@ def hero(mobile):
     g = Image.open(HERE / "hands.png").convert("1")
     k = 1200 / g.width
     rows = [[bool(g.getpixel((i, j))) for i in range(g.width)] for j in range(g.height)]
-    cut = 166  # the column of empty space between the two fingertips
+    cut = 165  # the column of empty space between the two fingertips
     left = [r[:cut] for r in rows]
     right = [r[cut:] for r in rows]
-    ox, oy = (-250, 90) if mobile else (0, 20)
+    ox, oy = (-259, 70) if mobile else (0, 46)
     wx, wy, ww, wh = (110, 70, 480, 340) if mobile else (392, 40, 430, 362)
-    screen = aurora(wx, wy, ww, wh) + f'<rect x="{wx}" y="{wy}" width="{ww}" height="{wh}" fill="{BLACK}" opacity=".28"/>'
+    screen = aurora(wx, wy, ww, wh) + f'<rect x="{wx}" y="{wy}" width="{ww}" height="{wh}" fill="{BLACK}" opacity=".58"/>'
     body = window(wx, wy, ww, wh, "PROJECT.EXE", screen)
-    tip = (ox + 170.5 * k, oy + 50 * k)  # where the fingers almost meet
+    tip = (ox + 164.5 * k, oy + 49 * k)  # where the fingers almost meet
     spark = ["...#...", "...#...", ".......", "##.#.##", ".......", "...#...", "...#..."]
     body += (f'<g class="left">{bitmap(left, ox, oy, k)}</g><g class="right">{bitmap(right, ox + cut * k, oy, k)}</g>'
              f'<g class="spark">{bitmap(spark, tip[0] - 17.5, tip[1] - 17.5, 5)}</g>')
