@@ -123,7 +123,7 @@ def stack(mobile):
     sky = (HERE / "aurora-veil.svg").read_text()
     sky = re.sub(r"<text.*?</text>", "", re.search(r"<svg[^>]*>(.*)</svg>", sky, re.S)[1], flags=re.S)
     body = f'<svg width="{W}" height="{H}" viewBox="150 0 900 400" preserveAspectRatio="xMidYMid slice">{sky}</svg>'
-    body = f'<rect width="{W}" height="{H}" fill="#000"/><g filter="url(#mono)">{body}</g><rect width="{W}" height="{H}" fill="#000" opacity=".55"/>'
+    body = f'<rect width="{W}" height="{H}" fill="#000"/><g filter="url(#mono)">{body}</g><rect width="{W}" height="{H}" fill="#000" opacity=".74"/>'
     body += T("The toolkit", W / 2, 64, 34, "#fff", "grotesk", "middle")
     for i, (key, name) in enumerate(TOOLS):
         x, y = 28 + (i % cols + .5) * cw, 96 + (i // cols) * (tile + 52)
