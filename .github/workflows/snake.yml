@@ -19,7 +19,7 @@ jobs:
         with:
           github_user_name: Boudhim-Badr-Eddine
           outputs: |
-            dist/snake-dark.svg?color_snake=%23ff2e97&color_dots=%23241433,%235b2a86,%238b3fc0,%23c45cf0,%233fffe6
+            dist/snake-dark.svg?color_snake=%23ffffff&color_dots=%23161b22,%23484f58,%238b949e,%23c9d1d9,%23ffffff
 
       - name: push to output branch
         uses: crazy-max/ghaction-github-pages@v4

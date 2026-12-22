@@ -1,6 +1,4 @@
-<picture><source media="(max-width: 700px)" srcset="assets/hero-mobile.svg"><img src="assets/hero.svg" width="100%" alt="Badr-Eddine Boudhim, full-stack developer and vibe coder. Two pixel hands reach for each other across a window."></picture>
-
-<picture><source media="(max-width: 700px)" srcset="assets/about-mobile.svg"><img src="assets/about.svg" width="100%" alt="I build the whole thing: interface, API, database, AI. Vibe coder. Any language. pnpm over npm."></picture>
+<picture><source media="(max-width: 700px)" srcset="assets/hero-mobile.svg"><img src="assets/hero.svg" width="100%" alt="Badr-Eddine Boudhim, full-stack developer and vibe coder. Two pixel hands reach for each other across a window. I build the whole thing: interface, API, database, AI. Any language. pnpm over npm."></picture>
 
 <picture><source media="(max-width: 700px)" srcset="assets/stack-mobile.svg"><img src="assets/stack.svg" width="100%" alt="Next.js, React, TypeScript, Tailwind, Three.js, Node.js, pnpm, Git, Python, FastAPI, PostgreSQL, Supabase, Prisma, MongoDB, Redis, Docker."></picture>
 

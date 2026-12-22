@@ -51,7 +51,7 @@ def repositories(owner):
 
 def chip(language):
     if language in LOGOS:
-        return f'<img src="design/logos/{LOGOS[language]}.svg" width="18" height="18" alt="{language}" title="{language}">'
+        return f'<img src="design/logos/{LOGOS[language]}-grey.svg" width="18" height="18" alt="{language}" title="{language}">'
     return f"<code>{html.escape(language)}</code>"
 
 
