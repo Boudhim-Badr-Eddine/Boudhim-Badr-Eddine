@@ -1,0 +1,10 @@
+# Your private projects, one per line:
+#
+#   repository-name | What the app does | Languages
+#
+# Public repositories appear on your profile by themselves and need no line here.
+# Save the file on main and the table updates within a couple of minutes.
+
+toyota-ai-platform | Chat to find your car, then paint it in 3D | TypeScript, Python, JavaScript
+Minerva-           | Notes that link themselves by meaning     | TypeScript, JavaScript
+NutriSense-Ai      | A supplement catalogue you can question   | TypeScript, JavaScript

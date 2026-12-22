@@ -11,16 +11,16 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="https://github.com/Boudhim-Badr-Eddine/Minerva-"><b>Minerva</b></a></td>
-<td>Notes that link themselves by meaning</td>
-<td><img src="design/logos/typescript-grey.svg" width="18" height="18" alt="TypeScript" title="TypeScript"> <img src="design/logos/javascript-grey.svg" width="18" height="18" alt="JavaScript" title="JavaScript"></td>
-<td align="center">–</td>
-<td align="right"><sub>Dec 2026</sub></td>
-</tr>
-<tr>
 <td><b>Toyota AI Platform</b></td>
 <td>Chat to find your car, then paint it in 3D</td>
 <td><img src="design/logos/typescript-grey.svg" width="18" height="18" alt="TypeScript" title="TypeScript"> <img src="design/logos/python-grey.svg" width="18" height="18" alt="Python" title="Python"> <img src="design/logos/javascript-grey.svg" width="18" height="18" alt="JavaScript" title="JavaScript"></td>
+<td align="center">–</td>
+<td align="right"><sub>Private code</sub></td>
+</tr>
+<tr>
+<td><b>Minerva</b></td>
+<td>Notes that link themselves by meaning</td>
+<td><img src="design/logos/typescript-grey.svg" width="18" height="18" alt="TypeScript" title="TypeScript"> <img src="design/logos/javascript-grey.svg" width="18" height="18" alt="JavaScript" title="JavaScript"></td>
 <td align="center">–</td>
 <td align="right"><sub>Private code</sub></td>
 </tr>

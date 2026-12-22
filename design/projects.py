@@ -1,7 +1,7 @@
 """Writes the project table in README.md from the owner's public repositories.
 
 Runs in .github/workflows/projects.yml. A repository's own GitHub description and
-topics are used; NOTES only fills in for the ones that have no description yet.
+topics are used; projects.txt adds the private ones.
 """
 import html
 import json
@@ -13,20 +13,24 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-README = Path(__file__).parent.parent / "README.md"
-NOTES = {
-    "toyota-ai-platform": "Chat to find your car, then paint it in 3D",
-    "Minerva-": "Notes that link themselves by meaning",
-    "NutriSense-Ai": "A supplement catalogue you can question",
-}
-# Projects whose code stays private: named and described, never linked. The workflow
-# cannot see private repositories, so these are listed by hand. One that becomes
-# public is picked up automatically and its entry here is ignored.
-PRIVATE = {
-    "Minerva-": ["TypeScript", "JavaScript"],
-    "toyota-ai-platform": ["TypeScript", "Python", "JavaScript"],
-    "NutriSense-Ai": ["TypeScript", "JavaScript"],
-}
+ROOT = Path(__file__).parent.parent
+README = ROOT / "README.md"
+
+
+def listed():
+    """projects.txt: name | what it does | languages."""
+    entries = {}
+    for line in (ROOT / "projects.txt").read_text().splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            name, about, languages = ([part.strip() for part in line.split("|")] + ["", ""])[:3]
+            entries[name] = (about, [l.strip() for l in languages.split(",") if l.strip()])
+    return entries
+
+
+# Private code is never linked, only named and described. The workflow cannot see
+# private repositories, so those come from the file. One that becomes public is
+# picked up from GitHub and linked instead.
+LISTED = listed()
 LOGOS = {"TypeScript": "typescript", "JavaScript": "javascript", "Python": "python"}
 MARKUP = {"CSS", "HTML", "SCSS", "Dockerfile", "Shell", "Makefile", "Mako", "Procfile"}
 
@@ -70,15 +74,16 @@ def title_of(name):
     return html.escape(" ".join("AI" if w.lower() == "ai" else w if w != w.lower() else w.capitalize() for w in words))
 
 
-def private_row(name, languages):
-    return (f'<tr>\n<td><b>{title_of(name)}</b></td>\n<td>{html.escape(NOTES.get(name, "")) or "–"}</td>\n'
+def private_row(name):
+    languages = LISTED[name][1]
+    return (f'<tr>\n<td><b>{title_of(name)}</b></td>\n<td>{html.escape(LISTED[name][0]) or "–"}</td>\n'
             f'<td>{" ".join(chip(l) for l in languages)}</td>\n<td align="center">–</td>\n<td align="right"><sub>Private code</sub></td>\n</tr>')
 
 
 def row(repo, languages):
     name = repo["name"]
     title = title_of(name)
-    about = html.escape(repo["description"] or NOTES.get(name, ""))
+    about = html.escape(repo["description"] or LISTED.get(name, ("", []))[0])
     main = [l for l in sorted(languages, key=languages.get, reverse=True) if l not in MARKUP][:3]
     topics = [f"<code>{html.escape(t)}</code>" for t in repo.get("topics", [])[:4]]
     built = " ".join([chip(l) for l in main] + topics)
@@ -107,6 +112,6 @@ if __name__ == "__main__":
     repos = repositories(owner)
     rows = [row(r, api(f"/repos/{r['full_name']}/languages")) for r in repos]
     public = {r["name"] for r in repos}
-    rows += [private_row(name, languages) for name, languages in PRIVATE.items() if name not in public]
+    rows += [private_row(name) for name in LISTED if name not in public]
     write(rows)
     print(f"{len(rows)} projects listed")
