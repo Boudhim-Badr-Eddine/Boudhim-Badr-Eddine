@@ -96,7 +96,7 @@ def hero(W, H, mobile):
            "@keyframes sheen{0%,35%{transform:translateX(-500px)}75%,100%{transform:translateX(1500px)}}.sheen{animation:sheen 7s ease-in-out infinite}")
     # names
     if mobile:
-        lines, size, x, y0 = ["Badr-Eddine", "Boudhim"], 82, 40, sky + 232
+        lines, size, x, y0 = ["Badr-Eddine", "Boudhim"], 76, 40, sky + 232
         cx, k = W * .74, 1.25
         ps, py = 37, y0 + 158
     else:
@@ -356,6 +356,8 @@ def project(key, flip, mobile):
                f'<rect class="edge" x="{-h}" y="{-h}" width="236" height="236" rx="26" fill="none" stroke="{glow}" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="14 36"/>')
     r = random.Random(key)
     motes = "".join(f'<circle class="mote" style="animation-delay:{r.uniform(0, 5):.1f}s" cx="{r.uniform(-170, 170):.0f}" cy="{r.uniform(-20, 50):.0f}" r="{r.choice([2, 3, 4])}" fill="{glow}"/>' for _ in range(16))
+    if key == "nutrisense":
+        ay, k = ay + 14, k * .9  # room for the lid when it opens
     body = (f'<g transform="translate({ax} {ay}) scale({k})"><ellipse class="beam" cx="0" cy="30" rx="270" ry="150" fill="url(#beam)"/>'
             f'{plate(236, GLASS, 16)[0]}{rim}{scene}{motes}</g>')
     ts, ds = (62, 35) if mobile else (60, 29)
