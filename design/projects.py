@@ -23,6 +23,7 @@ NOTES = {
 # cannot see private repositories, so these are listed by hand. One that becomes
 # public is picked up automatically and its entry here is ignored.
 PRIVATE = {
+    "Minerva-": ["TypeScript", "JavaScript"],
     "toyota-ai-platform": ["TypeScript", "Python", "JavaScript"],
     "NutriSense-Ai": ["TypeScript", "JavaScript"],
 }
@@ -52,6 +53,8 @@ def repositories(owner):
         if len(batch) < 100:
             break
         page += 1
+    if not found:  # even the profile repo is missing, so the answer is wrong
+        raise SystemExit("No repositories returned; leaving the table as it is.")
     keep = [r for r in found if not (r["private"] or r["fork"] or r["archived"]) and r["name"].lower() != owner.lower()]
     return sorted(keep, key=lambda r: r["pushed_at"], reverse=True)
 
@@ -102,8 +105,6 @@ def write(rows):
 if __name__ == "__main__":
     owner = os.environ.get("GITHUB_REPOSITORY_OWNER", "Boudhim-Badr-Eddine")
     repos = repositories(owner)
-    if not repos:
-        raise SystemExit("No public repositories returned; leaving the table as it is.")
     rows = [row(r, api(f"/repos/{r['full_name']}/languages")) for r in repos]
     public = {r["name"] for r in repos}
     rows += [private_row(name, languages) for name, languages in PRIVATE.items() if name not in public]
