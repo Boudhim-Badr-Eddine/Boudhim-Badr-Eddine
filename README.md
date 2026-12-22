@@ -11,7 +11,6 @@
   <a href="https://github.com/Boudhim-Badr-Eddine/toyota-ai-platform"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/project-toyota-dark.svg"><img src="assets/project-toyota-light.svg" width="400" alt="Toyota AI platform. Pick a car by chatting, then paint it and spin it in 3D. Next.js 16, React Three Fiber, FastAPI."></picture></a>
   <a href="https://github.com/Boudhim-Badr-Eddine/Minerva-"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/project-minerva-dark.svg"><img src="assets/project-minerva-light.svg" width="400" alt="Minerva. Notes that link themselves by meaning, with an AI that has read them all. Next.js 16, pgvector, LangChain, Tiptap."></picture></a>
   <a href="https://github.com/Boudhim-Badr-Eddine/NutriSense-Ai"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/project-nutrisense-dark.svg"><img src="assets/project-nutrisense-light.svg" width="400" alt="NutriSense AI. A supplement catalogue you can question, answered from its own data. Next.js 16, Express, MongoDB, Gemini."></picture></a>
-  <a href="https://github.com/Boudhim-Badr-Eddine/Smart-Presence-AI"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/project-presence-dark.svg"><img src="assets/project-presence-light.svg" width="400" alt="Smart Presence AI. Class attendance by face check-in, with liveness detection and QR backup. FastAPI, pgvector, InsightFace, Docker."></picture></a>
 </p>
 
 ## Defaults I've replaced
