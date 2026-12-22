@@ -1,268 +1,250 @@
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.12"
 # dependencies = ["uharfbuzz"]
 # ///
-"""Draws every SVG in assets/. Run with: uv run design/build.py
+"""Draws the still-data SVGs in assets/. Run with: uv run design/build.py
 
-Text is converted to outlines because GitHub serves README images without
-access to web fonts. Animation is CSS only, and stops for visitors who have
-asked their system to reduce motion.
+live.py draws the two panels that depend on contribution data.
 """
-from pathlib import Path
-import uharfbuzz as hb
+import math
+import random
 
-HERE = Path(__file__).parent
-OUT = HERE.parent / "assets"
-FACE = hb.Face(hb.Blob.from_file_path(str(HERE / "font/Anybody.ttf")))
-
-THEMES = {
-    "dark": dict(ink="#F3F1FF", muted="#A3ABC2", line="#3B4358", old="#7E879F"),
-    "light": dict(ink="#191731", muted="#555C75", line="#C5CAD8", old="#7A8197"),
-}
-# top, side-left, side-right. One colour per layer, used the same way everywhere.
-CORAL = ("#FF8272", "#DB5C50", "#B8443C")
-SAFFRON = ("#FFC654", "#DE9F2C", "#B87E1C")
-AQUA = ("#43CDB9", "#23A494", "#178275")
-IRIS = ("#9A97FF", "#716DE0", "#5550BD")
-DEEP = "#1E1A3A"  # drawing colour on top of plates
-WHITE = "#FFFFFF"
-
-KX, KY = 0.866, 0.43  # isometric projection, slightly flattened
-
-
-def n(v):
-    return f"{v:.1f}".rstrip("0").rstrip(".") if "." in f"{v:.1f}" else f"{v:.1f}"
-
-
-# ---------------------------------------------------------------- type
-def text(s, x, y, size, fill, wght=500, wdth=100, anchor="start", extra=""):
-    font = hb.Font(FACE)
-    font.set_variations({"wght": wght, "wdth": wdth})
-    buf = hb.Buffer()
-    buf.add_str(s)
-    buf.guess_segment_properties()
-    hb.shape(font, buf)
-    k = size / FACE.upem
-    total = sum(p.x_advance for p in buf.glyph_positions) * k
-    cx = x - {"start": 0, "middle": total / 2, "end": total}[anchor]
-    d = []
-    fn = hb.DrawFuncs()
-    X = lambda v: n(cx + v * k)
-    Y = lambda v: n(y - v * k)
-    fn.set_move_to_func(lambda a, b, _: d.append(f"M{X(a)} {Y(b)}"))
-    fn.set_line_to_func(lambda a, b, _: d.append(f"L{X(a)} {Y(b)}"))
-    fn.set_quadratic_to_func(lambda a, b, c, e, _: d.append(f"Q{X(a)} {Y(b)} {X(c)} {Y(e)}"))
-    fn.set_cubic_to_func(lambda a, b, c, e, f, g, _: d.append(f"C{X(a)} {Y(b)} {X(c)} {Y(e)} {X(f)} {Y(g)}"))
-    fn.set_close_path_func(lambda _: d.append("Z"))
-    for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
-        font.draw_glyph(info.codepoint, fn, None)
-        cx += pos.x_advance * k
-    return f'<path fill="{fill}" {extra} d="{"".join(d)}"/>', total
-
-
-def T(*a, **k):
-    return text(*a, **k)[0]
-
-
-# ---------------------------------------------------------------- isometric
-def iso(x, y, z=0):
-    return (x - y) * KX, (x + y) * KY - z
-
-
-def flat(content, cls=""):
-    """Lay flat artwork, drawn in ordinary x/y, onto the ground plane."""
-    return f'<g transform="matrix({KX} {KY} {-KX} {KY} 0 0)">{content}</g>'
-
-
-def poly(pts, fill, extra=""):
-    return f'<path fill="{fill}" {extra} d="M{"L".join(n(a) + " " + n(b) for a, b in pts)}Z"/>'
-
-
-def box(x, y, z, w, d, h, c, cls=""):
-    """Solid block with its back corner at x,y and base at z."""
-    top = [iso(x, y, z + h), iso(x + w, y, z + h), iso(x + w, y + d, z + h), iso(x, y + d, z + h)]
-    left = [iso(x, y + d, z + h), iso(x + w, y + d, z + h), iso(x + w, y + d, z), iso(x, y + d, z)]
-    right = [iso(x + w, y, z + h), iso(x + w, y + d, z + h), iso(x + w, y + d, z), iso(x + w, y, z)]
-    j = 'stroke-linejoin="round"'
-    return (poly(left, c[1], f'class="{cls}b" {j}' if cls else j)
-            + poly(right, c[2], f'class="{cls}c" {j}' if cls else j)
-            + poly(top, c[0], f'class="{cls}a" {j}' if cls else j))
-
-
-def plate(s, c, t=16, r=26):
-    """Rounded slab, centred on 0,0, with its top face at z=0."""
-    h = s / 2
-    rr = f'<rect x="{-h}" y="{-h}" width="{s}" height="{s}" rx="{r}"'
-    # Leftmost / rightmost points of a rounded square under this projection.
-    e = (h - r) * 2 * KX + r * KX * 2 ** .5
-    side = f"M{n(-e)} 0V{t}H0V0Z"
-    front = f"M0 0V{t}H{n(e)}V0Z"
-    return (f'<path fill="{c[1]}" d="{side}"/><path fill="{c[2]}" d="{front}"/>'
-            f'<g transform="translate(0 {t})">{flat(rr + f""" fill="url(#s{c[0][1:]})"/>""")}</g>'
-            + flat(rr + f' fill="{c[0]}"/>')), e
-
-
-def side_gradient(c):
-    # In plate space the left/right halves split along the x=y diagonal.
-    return (f'<linearGradient id="s{c[0][1:]}" x1="0" y1="1" x2="1" y2="0">'
-            f'<stop offset=".5" stop-color="{c[1]}"/><stop offset=".5" stop-color="{c[2]}"/></linearGradient>')
-
-
-def svg(w, h, title, css, body, colours=(), top=0):
-    defs = "".join(side_gradient(c) for c in colours)
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 {top} {w} {h - top}" width="{w}" height="{h - top}" role="img">'
-            f"<title>{title}</title><style>{css}"
-            "@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>"
-            f"<defs>{defs}</defs>{body}</svg>\n")
+from kit import *
 
 
 # ---------------------------------------------------------------- hero
-def art_interface(s):
-    h = s / 2 - 20
-    w = h * 2
-    dots = "".join(f'<circle cx="{-h + 14 + i * 13}" cy="{-h + 13}" r="4" fill="{DEEP}" opacity=".55"/>' for i in range(3))
-    return flat(
-        f'<rect x="{-h}" y="{-h}" width="{w}" height="{w}" rx="12" fill="{WHITE}" opacity=".94"/>'
-        f'<path d="M{-h} {-h + 27}H{h}" stroke="{DEEP}" stroke-opacity=".16" stroke-width="2"/>{dots}'
-        f'<rect x="{-h + 14}" y="{-h + 42}" width="{w * .5}" height="16" rx="5" fill="{DEEP}"/>'
-        f'<rect x="{-h + 14}" y="{-h + 66}" width="{w * .36}" height="8" rx="4" fill="{DEEP}" opacity=".3"/>'
-        f'<rect class="cta" x="{-h + 14}" y="{-h + 88}" width="52" height="20" rx="10" fill="{CORAL[0]}"/>'
-        f'<rect x="{h - 62}" y="{-h + 42}" width="48" height="66" rx="8" fill="{IRIS[0]}"/>'
-        f'<rect x="{-h + 14}" y="{h - 50}" width="40" height="36" rx="7" fill="{SAFFRON[0]}"/>'
-        f'<rect x="{-h + 62}" y="{h - 50}" width="40" height="36" rx="7" fill="{AQUA[0]}"/>'
-        f'<rect x="{-h + 110}" y="{h - 50}" width="{w - 124}" height="36" rx="7" fill="{DEEP}" opacity=".12"/>')
+def ridge(w, base, amp, seed, h, step=26):
+    """Mountain outline from three octaves of value noise."""
+    r = random.Random(seed)
+    pts = []
+    layers = [(step * 9, 1), (step * 4, .45), (step * 1.5, .2)]
+    grids = [[r.random() for _ in range(int(w / s) + 3)] for s, _ in layers]
+    x = 0
+    while x <= w + step:
+        v = 0
+        for (s, k), g in zip(layers, grids):
+            i, f = divmod(x / s, 1)
+            v += k * (g[int(i)] * (1 - f) + g[int(i) + 1] * f)
+        pts.append((x, base - amp * v / 1.65))
+        x += step
+    line = "L".join(f"{n(a)} {n(b)}" for a, b in pts)
+    return f"M{line}", f"M0 {h}L{line}V{h}Z", pts
 
 
-def art_logic(s):
-    h = s / 2 - 22
+def aurora(w, y, colours, seed):
+    """Curtains of soft light. Each ray rises and dims on its own clock, so the ribbon ripples."""
+    r = random.Random(seed)
     out = ""
-    for i, (a, b) in enumerate([(0, 1), (1, 0), (2, 3), (3, 2), (4, 4)]):
-        ya, yb = -h + a * h / 2, -h + b * h / 2
-        p = f"M{-h} {ya}C0 {ya} 0 {yb} {h} {yb}"
-        out += (f'<path d="{p}" fill="none" stroke="{DEEP}" stroke-opacity=".28" stroke-width="5"/>'
-                f'<path class="flow" style="animation-delay:-{i * .7:.1f}s" d="{p}" fill="none" stroke="{DEEP}" stroke-width="5" stroke-linecap="round" stroke-dasharray="26 74" pathLength="100"/>'
-                f'<circle cx="{-h}" cy="{ya}" r="8" fill="{DEEP}"/><circle cx="{h}" cy="{yb}" r="8" fill="{WHITE}"/>')
-    return flat(out)
+    for li, (colour, dy, height, dur) in enumerate(colours):
+        count = int(w / 34)
+        rays = ""
+        for i in range(-2, count + 2):
+            x = i * 34 + r.uniform(-8, 8)
+            wave = math.sin(i * .34 + li * 1.9) * 34 + math.sin(i * .13 + li) * 26
+            ry = height * r.uniform(.72, 1.15)
+            rays += (f'<g class="ray" style="animation-duration:{dur}s;animation-delay:-{(i * .33) % dur:.1f}s">'
+                     f'<ellipse class="glim" style="animation-delay:-{r.uniform(0, 7):.1f}s" cx="{n(x)}" cy="{n(y + dy + wave - ry * .55)}" rx="{n(r.uniform(52, 92))}" ry="{n(ry)}" fill="url(#ray{li})"/></g>')
+        out += f'<g class="veil{li}">{rays}</g>'
+    defs = "".join(
+        f'<radialGradient id="ray{i}" cx=".5" cy=".5" r=".5" fx=".5" fy=".84"><stop offset="0" stop-color="{c[0]}" stop-opacity=".8"/>'
+        f'<stop offset=".45" stop-color="{c[0]}" stop-opacity=".32"/><stop offset="1" stop-color="{c[0]}" stop-opacity="0"/></radialGradient>'
+        for i, c in enumerate(colours))
+    return out, defs
 
 
-def art_data(s):
-    h, k = s / 2 - 20, 6
-    c = 2 * h / k
-    lit = {(5, 1): 0, (2, 5): 1, (4, 4): 2, (5, 3): 3, (0, 5): 4, (3, 2): 5, (4, 5): 1.5}
+def coder(x, y, k=1.0):
+    """Someone on the ridge, lit by a laptop."""
+    return (f'<g transform="translate({x} {y}) scale({k})">'
+            f'<ellipse class="lamp" cx="26" cy="-34" rx="92" ry="74" fill="url(#lamp)"/>'
+            f'<path fill="#02030A" d="M-34 2C-36 -26 -28 -46 -12 -50C-2 -52 6 -46 8 -34L26 -20L24 -13L2 -20L4 -8H26C34 -8 36 2 28 3Z"/>'
+            f'<circle cx="-4" cy="-66" r="14.5" fill="#02030A"/><path d="M-19 -68A15 15 0 0 1 11 -70" fill="none" stroke="#02030A" stroke-width="5"/><rect x="-21" y="-72" width="7" height="13" rx="3.5" fill="{VIOLET}"/>'
+            f'<path d="M10 -64Q12 -58 8 -54" stroke="{TEAL}" stroke-width="2" fill="none" opacity=".8"/>'
+            f'<path d="M20 -8H50L62 -38" fill="none" stroke="#0B1028" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path class="lamp" d="M51 -12L60 -35" stroke="{TEAL}" stroke-width="3" stroke-linecap="round"/></g>')
+
+
+PHRASES = ["Full-stack developer", "I turn vibes into software", "Any language, latest tools", "pnpm install future"]
+
+
+def phrases(x, y, size, slot=3.6):
+    """Phrases take turns, landing letter by letter."""
+    loop = slot * len(PHRASES)
+    on = slot / loop * 100
+    css = (f"@keyframes say{{0%{{opacity:0;transform:translateY(16px)}}{on * .07:.1f}%,{on * .84:.1f}%{{opacity:1;transform:none}}"
+           f"{on * .92:.1f}%,100%{{opacity:0;transform:translateY(-14px)}}}}.say{{animation:say {loop}s cubic-bezier(.2,.8,.2,1) infinite backwards}}")
     out = ""
-    for i in range(k):
-        for j in range(k):
-            base = f'x="{n(-h + i * c + 3)}" y="{n(-h + j * c + 3)}" width="{n(c - 6)}" height="{n(c - 6)}" rx="5"'
-            out += f'<rect {base} fill="{DEEP}" opacity=".2"/>'
-            if (i, j) in lit:
-                out += f'<rect class="cell" style="animation-delay:{lit[i, j]}s" {base} fill="{WHITE}"/>'
-    return flat(out)
+    for p, s in enumerate(PHRASES):
+        colour = (TEAL, "#C9BFFF", GOLD, "#FF9CC2")[p]
+        # only the first phrase is visible when motion is off
+        still = "" if p == 0 else "opacity=\"0\" "
+        out += letters(s, x, y, size, colour, 640, 104, lambda i: f'{still}class="say" style="animation-delay:{p * slot + i * .035:.2f}s"')
+    return css, out
 
 
-def art_model(s):
-    h = s / 2 - 26
-    cols = [[-.7, 0, .7], [-1, -.33, .33, 1], [-1, -.33, .33, 1], [-.5, .5]]
-    xs = [-1, -.33, .33, 1]
-    lines, nodes = "", ""
-    for i, col in enumerate(cols):
-        for a in col:
-            if i < 3:
-                for b in cols[i + 1]:
-                    lines += f"M{n(xs[i] * h)} {n(a * h)}L{n(xs[i + 1] * h)} {n(b * h)}"
-            nodes += f'<circle class="node" style="animation-delay:{i * .35:.2f}s" cx="{n(xs[i] * h)}" cy="{n(a * h)}" r="9" fill="{WHITE}"/>'
-    return flat(f'<path d="{lines}" stroke="{DEEP}" stroke-opacity=".38" stroke-width="2.5"/>{nodes}')
+def hero(W, H, mobile):
+    sky = int(H * (.5 if mobile else .53))
+    veil, defs = aurora(W, sky - 60, [("#3E6BFF", 10, 190, 13), (VIOLET, -20, 210, 11), (PINK, 26, 120, 9), (TEAL, 0, 170, 8)], 5)
+    far = ridge(W, sky + 84, 215, 4, H, 17)
+    mid = ridge(W, sky + 116, 165, 11, H, 21)
+    near = ridge(W, sky + 130, 60, 23, H, 40)
+    css = ("@keyframes ray{from{transform:translateY(-22px)}to{transform:translateY(24px)}}.ray{animation:ray 8s ease-in-out infinite alternate}"
+           "@keyframes glim{0%,100%{opacity:.35}50%{opacity:1}}.glim{animation:glim 7s ease-in-out infinite}"
+           + "".join(f"@keyframes veil{i}{{to{{transform:translateX({d}px)}}}}.veil{i}{{animation:veil{i} {t}s ease-in-out infinite alternate}}" for i, (d, t) in enumerate([(70, 19), (-80, 16), (60, 23), (-50, 14)]))
+           + "@keyframes shoot{0%{transform:none;opacity:0}1%{opacity:1}7%{transform:translate(-420px,190px);opacity:0}100%{transform:translate(-420px,190px);opacity:0}}.shoot{opacity:0;animation:shoot 11s ease-in infinite}"
+           "@keyframes lamp{0%,100%{opacity:.75}40%{opacity:1}46%{opacity:.82}52%{opacity:1}}.lamp{animation:lamp 3.4s ease-in-out infinite}"
+           "@keyframes rise{0%{opacity:0;transform:translate(0,0) scale(.5)}12%{opacity:1}70%{opacity:.8}100%{opacity:0;transform:translate(var(--x),-230px) scale(1.25) rotate(var(--r))}}.rise{opacity:0;animation:rise 7s ease-out infinite}"
+           "@keyframes name{0%{opacity:0;transform:translateY(46px)}100%{opacity:1;transform:none}}.name{animation:name 1s cubic-bezier(.15,.9,.2,1) backwards}"
+           "@keyframes sheen{0%,35%{transform:translateX(-500px)}75%,100%{transform:translateX(1500px)}}.sheen{animation:sheen 7s ease-in-out infinite}")
+    # names
+    if mobile:
+        lines, size, x, y0 = ["Badr-Eddine", "Boudhim"], 82, 40, sky + 232
+        cx, k = W * .74, 1.25
+        ps, py = 37, y0 + 158
+    else:
+        lines, size, x, y0 = ["Badr-Eddine Boudhim"], 79, 56, sky + 196
+        cx, k = W * .8, 1.15
+        ps, py = 36, y0 + 58
+    cy = min(p[1] for p in near[2] if abs(p[0] - cx) < 70) + 5
+    big, clip, count = "", "", 0
+    for i, line in enumerate(lines):
+        y = y0 + i * size * 1.02
+        big += letters(line, x, y, size, INK, 880, 112, lambda k_: f'class="name" style="animation-delay:{.25 + (count + k_) * .045:.2f}s"')
+        clip += T(line, x, y, size, INK, 880, 112)
+        count += len(line)
+    pcss, ptxt = phrases(x + 3, py, ps)
+    glyphs = ""
+    r = random.Random(8)
+    for i, g in enumerate(["</>", "{ }", "=>", "( )", "&&", "AI", "[ ]", "fn"]):
+        glyphs += (f'<g class="rise" style="--x:{r.uniform(-150, 110):.0f}px;--r:{r.uniform(-30, 30):.0f}deg;animation-delay:{i * .88:.2f}s;transform-origin:{n(cx + 50)}px {n(cy - 50)}px">'
+                   + T(g, cx + 50, cy - 46, 26, (TEAL, "#C9BFFF", GOLD, "#FF9CC2")[i % 4], 700, 110, "middle") + "</g>")
+    defs += (f'<radialGradient id="lamp"><stop offset="0" stop-color="{TEAL}" stop-opacity=".55"/><stop offset="1" stop-color="{TEAL}" stop-opacity="0"/></radialGradient>'
+             f'<linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27407F"/><stop offset=".6" stop-color="#101A45"/></linearGradient>'
+             f'<linearGradient id="mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14214F"/><stop offset=".7" stop-color="#080D28"/></linearGradient>'
+             f'<linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070A1F"/><stop offset="1" stop-color="#03040D"/></linearGradient>'
+             f'<linearGradient id="trail"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+             f'<linearGradient id="sheen"><stop offset="0" stop-color="{TEAL}" stop-opacity="0"/><stop offset=".35" stop-color="{TEAL}"/><stop offset=".65" stop-color="{VIOLET}"/><stop offset="1" stop-color="{PINK}" stop-opacity="0"/></linearGradient>'
+             f'<clipPath id="type">{clip}</clipPath>')
+    shoot = "".join(f'<g transform="translate({n(W * a)} {b})"><g class="shoot" style="animation-delay:{d}s"><path d="M0 0L118 -53" stroke="url(#trail)" stroke-width="2.6" stroke-linecap="round"/></g></g>' for a, b, d in [(.92, 40, 1.5), (.55, 22, 6.2), (.78, 90, 9.4)])
+    bg = f'<rect width="{W}" height="{H}" fill="url(#night)"/>' + stars(W, sky, 90 if not mobile else 70, 3)
+    body = (f'{veil}{shoot}<path d="{far[1]}" fill="url(#far)"/><path d="{far[0]}" fill="none" stroke="#8FB6FF" stroke-opacity=".5" stroke-width="1.4"/>'
+            f'<path d="{mid[1]}" fill="url(#mid)"/><path d="{mid[0]}" fill="none" stroke="{TEAL}" stroke-opacity=".28" stroke-width="1.4"/>{glyphs}'
+            f'<path d="{near[1]}" fill="url(#near)"/>{coder(n(cx), n(cy), k)}{big}'
+            f'<g clip-path="url(#type)"><rect class="sheen" x="-420" y="{y0 - 90}" width="420" height="{H}" fill="url(#sheen)"/></g>{ptxt}')
+    return panel(W, H, "Badr-Eddine Boudhim, full-stack developer", css + pcss, body, defs, bg=bg)
 
 
-LAYERS = [
-    ("Interface", ["Next.js, React", "Tailwind, Three.js"], CORAL, art_interface),
-    ("Logic", ["TypeScript, Python", "FastAPI, Express"], SAFFRON, art_logic),
-    ("Data", ["Postgres, pgvector", "MongoDB, Redis"], AQUA, art_data),
-    ("Model", ["Gemini, LangChain", "scikit-learn"], IRIS, art_model),
-]
-LOOP = 9  # seconds for one request to go down the stack and come back
+# ---------------------------------------------------------------- about
+def about(mobile):
+    W, H = (700, 900) if mobile else (1200, 330)
+    css = ("@keyframes lift{0%,100%{transform:translateY(var(--a))}50%{transform:translateY(var(--b))}}.lift{animation:lift 4s ease-in-out infinite}"
+           "@keyframes eq{0%,100%{transform:scaleY(.22)}50%{transform:scaleY(1)}}.eq{animation:eq 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 50%}"
+           "@keyframes pin{0%,14%{transform:translateY(-120px) rotate(-14deg);opacity:0}24%,90%{transform:none;opacity:1}96%,100%{transform:translateY(-120px);opacity:0}}"
+           "@keyframes shove{0%,18%{transform:translateX(var(--s))}25%,90%{transform:none}96%,100%{transform:translateX(var(--s))}}"
+           "@keyframes boom{0%,21%{transform:scale(.2);opacity:0}24%{opacity:1}36%,100%{transform:scale(1.7);opacity:0}}"
+           ".pin{animation:pin 6s cubic-bezier(.3,1.5,.5,1) infinite backwards;transform-box:fill-box;transform-origin:50% 100%}.shove{animation:shove 6s cubic-bezier(.3,1.5,.5,1) infinite backwards}"
+           ".boom{opacity:0;animation:boom 6s ease-out infinite;transform-box:fill-box;transform-origin:center}")
+    items = [("Full-stack", "Pixels, APIs, data, AI."), ("Vibe coder", "Idea in. Product out."), ("Always latest", "Best tool, never the oldest.")]
+    body = ""
+    for i, (head, line) in enumerate(items):
+        cx, top = (W / 2, i * 300) if mobile else (200 + i * 400, 14)
+        a = f'<g transform="translate({n(cx)} {top + 112})">'
+        if i == 0:
+            for j, (c, lo, hi) in enumerate([(IRIS, 44, 58), (AQUA, 16, 20), (SAFFRON, -12, -18), (CORAL, -40, -56)]):
+                a += f'<g class="lift" style="--a:{lo}px;--b:{hi}px" transform="translate(0 {lo})">{plate(92, c, 9, 16)[0]}</g>'
+        elif i == 1:
+            r = random.Random(2)
+            for j in range(17):
+                hh = 40 + 78 * math.exp(-((j - 8) / 4.6) ** 2) * r.uniform(.75, 1.1)
+                a += f'<rect class="eq" style="animation-delay:-{r.uniform(0, 1.6):.2f}s;animation-duration:{r.uniform(1, 1.9):.2f}s" x="{(j - 8) * 13 - 4}" y="{n(-hh / 2)}" width="8" height="{n(hh)}" rx="4" fill="url(#eq)"/>'
+            a += T("<", -140, 24, 74, "#C9BFFF", 760, 90, "middle") + T(">", 140, 24, 74, "#C9BFFF", 760, 90, "middle")
+        else:
+            size = 78
+            pw, nw = text("p", 0, 0, size, INK, 880, 112)[1], text("npm", 0, 0, size, INK, 880, 112)[1]
+            x = -(pw + nw) / 2
+            a += (f'<circle class="boom" cx="{n(x + pw / 2)}" cy="0" r="46" fill="none" stroke="{GOLD}" stroke-width="5"/>'
+                  f'<g class="pin">{T("p", x, 24, size, GOLD, 880, 112)}</g><g class="shove" style="--s:{n(-pw / 2)}px">{T("npm", x + pw, 24, size, INK, 880, 112)}</g>')
+        body += a + "</g>" + T(head, cx, top + 236, 33 if not mobile else 40, INK, 820, 110, "middle") + T(line, cx, top + (272 if not mobile else 278), 22.5 if not mobile else 30, MUTED, 480, 98, "middle")
+    defs = f'<linearGradient id="eq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{TEAL}"/><stop offset=".5" stop-color="{VIOLET}"/><stop offset="1" stop-color="{PINK}"/></linearGradient>'
+    return panel(W, H, "Full-stack, vibe coder, always on the latest tools", css, body, defs, 12, 44)
 
 
-def hero_css():
-    css = (
-        "@keyframes drop{from{transform:translateY(-90px);opacity:0}}"
-        "@keyframes fade{from{opacity:0;transform:translateY(14px)}}"
-        "@keyframes flow{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
-        "@keyframes cell{0%,60%,100%{opacity:0}20%,35%{opacity:.95}}"
-        "@keyframes node{0%,70%,100%{opacity:.55}25%{opacity:1}}"
-        ".drop{animation:drop .9s cubic-bezier(.2,.9,.25,1) backwards}"
-        ".fade{animation:fade .8s cubic-bezier(.2,.8,.2,1) backwards}"
-        ".flow{animation:flow 3.5s linear infinite}"
-        ".cell{animation:cell 6s ease-in-out infinite}"
-        ".node{animation:node 3s ease-in-out infinite}"
-        ".ring,.sig{opacity:0}"
-        f".ring{{animation:{LOOP}s linear infinite}}.sig{{animation:{LOOP}s linear infinite}}")
-    for i, amp in enumerate((-9, -3, 3, 9)):  # the stack breathes open and shut
-        css += (f"@keyframes br{i}{{to{{transform:translateY({amp}px)}}}}"
-                f".br{i}{{animation:br{i} 4.5s ease-in-out infinite alternate}}")
-    step = 10  # percent of the loop per layer
-    for i in range(4):
-        hits = sorted({5 + i * step, 5 + (6 - i) * step})
-        ks = "0%{opacity:0;transform:scale(.1)}"
-        for h in hits:
-            ks += f"{h}%{{opacity:0;transform:scale(.1)}}{h + 1}%{{opacity:.95;transform:scale(.25)}}{h + 9}%{{opacity:0;transform:scale(1)}}"
-        css += f"@keyframes ring{i}{{{ks}100%{{opacity:0;transform:scale(.1)}}}}.ring{i}{{animation-name:ring{i}}}"
-    return css, step
+# ---------------------------------------------------------------- stack
+ORBITS = [["react", "typescript", "next", "python"],
+          ["tailwind", "fastapi", "postgres", "three", "docker", "mongodb"],
+          ["supabase", "pnpm", "redis", "gemini", "express", "prisma", "langchain", "sklearn"]]
 
 
-def stack(cx, top, size, gap, t, label):
-    css, step = hero_css()
-    body, e = "", 0
-    f = size / 2 - 26  # the request passes near the front corner, where it can be seen
-    fx, fy = iso(f, f)
-    for i in reversed(range(4)):
-        name, tools, c, art = LAYERS[i]
-        y = top + i * gap
-        slab, e = plate(size, c)
-        ring = flat(f'<g transform="translate({f} {f})"><circle class="ring ring{i}" r="62" fill="none" stroke="{WHITE}" stroke-width="7"/></g>')
-        # clip ring to plate
-        clip = f'<clipPath id="k{i}"><rect x="{-size / 2}" y="{-size / 2}" width="{size}" height="{size}" rx="26" transform="matrix({KX} {KY} {-KX} {KY} 0 0)"/></clipPath>'
-        body += (f'<g transform="translate({cx} {y})"><g class="drop" style="animation-delay:{(3 - i) * .16:.2f}s"><g class="br{i}">'
-                 f'{slab}{art(size)}{clip}<g clip-path="url(#k{i})">{ring}</g></g></g></g>')
-        if i:  # the signal in the gap above this plate, hidden behind the plate above it
-            d0, d1 = 5 + (i - 1) * step, 5 + i * step
-            u0, u1 = 5 + (6 - i) * step, 5 + (7 - i) * step
-            css += (f"@keyframes sig{i}{{0%,{d0}%{{opacity:0;transform:translateY(-{gap}px)}}{d0 + .1}%{{opacity:1;transform:translateY(-{gap}px)}}"
-                    f"{d1}%{{opacity:1;transform:none}}{d1 + .1}%,{u0 - .1}%{{opacity:0;transform:none}}{u0}%{{opacity:1;transform:none}}"
-                    f"{u1}%{{opacity:1;transform:translateY(-{gap}px)}}{u1 + .1}%,100%{{opacity:0;transform:translateY(-{gap}px)}}}}.sig{i}{{animation-name:sig{i}}}")
-            X, Y = cx + fx, y + fy
-            body += (f'<path class="fade" style="animation-delay:.9s" d="M{n(X)} {n(Y - gap + 10)}V{n(Y)}" stroke="{t["muted"]}" stroke-width="2.5" stroke-dasharray="1 8" stroke-linecap="round"/>'
-                     f'<circle class="sig sig{i}" cx="{n(X)}" cy="{n(Y)}" r="8" fill="{t["ink"]}"/>')
-    for i, (name, tools, c, _) in enumerate(LAYERS):
-        y = top + i * gap
-        x0 = cx + e + 8
-        x1 = x0 + label["lead"]
-        ns, ts = label["name"], label["tool"]
-        body += (f'<g class="fade" style="animation-delay:{.8 + i * .12:.2f}s"><g class="br{i}">'
-                 f'<path d="M{n(x0)} {y}H{n(x1)}" stroke="{c[0]}" stroke-width="3" stroke-linecap="round"/>'
-                 + T(name, x1 + 14, y + ns * .34, ns, t["ink"], 750, 110)
-                 + "".join(T(l, x1 + 14, y + ns * .34 + ts * 1.4 * (k + 1), ts, t["muted"], 450, 95) for k, l in enumerate(tools))
-                 + "</g></g>")
-    return css, body
+def orbit(W, H, mobile):
+    cx, cy = W / 2, H / 2
+    radii = [(150, 78), (245, 190), (318, 318)] if mobile else [(225, 74), (385, 142), (535, 212)]
+    durs, css, back, front, rings = [22, 34, 48], "", "", "", ""
+    steps = 48
+    uses = "".join(f'<symbol id="g-{name}" viewBox="-40 -40 80 80"><circle r="38" fill="#0D1433" stroke="#33427E" stroke-width="1.6"/>{logo(name, 0, 0, 44, name)}</symbol>' for ring in ORBITS for name in ring)
+    for o, (ring, (rx, ry), dur) in enumerate(zip(ORBITS, radii, durs)):
+        rot = 0 if mobile else (-7, 5, -4)[o]
+        cr, sr = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+
+        def at(p):
+            a = 2 * math.pi * p * (-1 if o == 1 else 1)
+            ex, ey = rx * math.cos(a), ry * math.sin(a)
+            depth = math.sin(a)  # -1 behind the core, 1 in front
+            return ex * cr - ey * sr, ex * sr + ey * cr, .8 + .24 * depth, depth
+        rings += f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" transform="rotate({rot} {cx} {cy})" fill="none" stroke="url(#ring)" stroke-width="1.8"/><ellipse class="dash" cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" transform="rotate({rot} {cx} {cy})" fill="none" stroke="{(TEAL, VIOLET, PINK)[o]}" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="7 93" style="animation-duration:{dur / 2.4:.0f}s"/>'
+        for side in "bf":
+            ks = ""
+            for i in range(steps + 1):
+                x, y, s, d = at(i / steps)
+                shown = (d < 0) == (side == "b")
+                ks += f"{i / steps * 100:.2f}%{{transform:translate({n(x)}px,{n(y)}px) scale({s:.2f});opacity:{(.55 + .45 * (d + 1) if side == 'b' else 1) if shown else 0:.2f}}}"
+            css += f"@keyframes o{o}{side}{{{ks}}}.o{o}{side}{{animation:o{o}{side} {dur}s linear infinite}}"
+        for i, name in enumerate(ring):
+            p = i / len(ring) + o * .06
+            x, y, s, d = at(p)
+            for side in "bf":
+                vis = (d < 0) == (side == "b")
+                g = (f'<g class="o{o}{side}" style="animation-delay:-{p * dur:.2f}s" transform="translate({n(x)} {n(y)}) scale({s:.2f})" opacity="{1 if vis else 0}">'
+                     f'<use href="#g-{name}" x="-40" y="-40" width="80" height="80"/></g>')
+                if side == "b":
+                    back += g
+                else:
+                    front += g
+    css += ("@keyframes dash{to{stroke-dashoffset:-100}}.dash{animation:dash 12s linear infinite}"
+            "@keyframes pulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.14);opacity:1}}.pulse{animation:pulse 3.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}"
+            "@keyframes wave{0%{transform:scale(.4);opacity:.9}100%{transform:scale(4.6);opacity:0}}.wave{opacity:0;animation:wave 6s ease-out infinite;transform-box:fill-box;transform-origin:center}")
+    defs = (uses + f'<linearGradient id="ring"><stop offset="0" stop-color="{TEAL}" stop-opacity=".45"/><stop offset=".5" stop-color="{VIOLET}" stop-opacity=".18"/><stop offset="1" stop-color="{PINK}" stop-opacity=".45"/></linearGradient>'
+            f'<radialGradient id="halo"><stop offset="0" stop-color="{VIOLET}" stop-opacity=".6"/><stop offset=".5" stop-color="#3E6BFF" stop-opacity=".2"/><stop offset="1" stop-color="#3E6BFF" stop-opacity="0"/></radialGradient>'
+            f'<radialGradient id="core" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#D9FFF7"/><stop offset=".35" stop-color="{TEAL}"/><stop offset=".7" stop-color="{VIOLET}"/><stop offset="1" stop-color="#3A2A8C"/></radialGradient>')
+    waves = "".join(f'<circle class="wave" style="animation-delay:{d}s" cx="{cx}" cy="{cy}" r="58" fill="none" stroke="{VIOLET}" stroke-width="1.6"/>' for d in (0, 2, 4))
+    core = f'<circle class="pulse" cx="{cx}" cy="{cy}" r="190" fill="url(#halo)"/>{waves}'
+    ball = f'<circle cx="{cx}" cy="{cy}" r="56" fill="url(#core)"/>' + T("</>", cx, cy + 14, 41, DEEP, 850, 100, "middle")
+    # nested groups: position the orbit system once, animate inside it
+    g = lambda s: f'<g transform="translate({cx} {cy})">{s}</g>'
+    return panel(W, H, "The technologies I work with, in orbit", css, core + rings + g(back) + ball + g(front), defs, 21, 90)
 
 
-COPY = ["I build the whole stack, from the pixels", "to the model behind them. I vibe-code in", "whatever language fits, on the newest", "tools that hold up."]
-TITLE = "Badr-Eddine Boudhim, full-stack developer"
+NAMES = dict(react="React", typescript="TypeScript", next="Next.js", python="Python", tailwind="Tailwind", fastapi="FastAPI", postgres="PostgreSQL", three="Three.js", docker="Docker",
+             mongodb="MongoDB", supabase="Supabase", pnpm="pnpm", redis="Redis", gemini="Gemini", express="Express", prisma="Prisma", langchain="LangChain", sklearn="scikit-learn", node="Node.js", git="Git")
+ROWS = [["next", "react", "typescript", "tailwind", "three", "node", "express", "pnpm", "git", "docker"],
+        ["python", "fastapi", "postgres", "supabase", "prisma", "mongodb", "redis", "gemini", "langchain", "sklearn"]]
 
 
-def hero(t):
-    css, art = stack(778, 116, 236, 138, t, dict(lead=26, name=27, tool=19.5))
-    b = '<g class="fade">' + T("Badr-Eddine", 6, 226, 69, t["ink"], 850, 112) + T("Boudhim", 6, 298, 69, t["ink"], 850, 112) + "</g>"
-    b += '<g class="fade" style="animation-delay:.15s">' + T("Full-stack developer", 7, 352, 31, t["ink"], 600, 105) + "</g>"
-    b += '<g class="fade" style="animation-delay:.3s">' + "".join(T(l, 7, 402 + i * 33, 22.5, t["muted"], 450, 98) for i, l in enumerate(COPY)) + "</g>"
-    return svg(1200, 670, TITLE, css, b + art, [l[2] for l in LAYERS])
-
-
-def hero_mobile(t):
-    css, art = stack(216, 540, 236, 138, t, dict(lead=22, name=34, tool=26))
-    b = '<g class="fade">' + T("Badr-Eddine", 4, 78, 84, t["ink"], 850, 112) + T("Boudhim", 4, 164, 84, t["ink"], 850, 112) + "</g>"
-    b += T("Full-stack developer", 6, 226, 38, t["ink"], 600, 105)
-    b += "".join(T(l, 6, 278 + i * 39, 30, t["muted"], 450, 95) for i, l in enumerate(COPY))
-    return svg(700, 1090, TITLE, css, b + art, [l[2] for l in LAYERS])
+def marquee(W, k):
+    """Two rows of logos and names, sliding past each other forever."""
+    css, body, defs = "", "", ""
+    for r, row in enumerate(ROWS):
+        x, chips = 0, ""
+        for name in row:
+            label, tw = text(NAMES[name], 72 * k, 41 * k, 25 * k, INK, 620, 102)
+            w = tw + 98 * k
+            chips += f'<g transform="translate({n(x)} 0)"><rect width="{n(w)}" height="{n(64 * k)}" rx="{n(32 * k)}" fill="#0E1536" stroke="#2D3B74" stroke-width="1.5"/>{logo(name, 40 * k, 32 * k, 36 * k, "m" + name)}{label}</g>'
+            x += w + 16 * k
+        defs += f'<g id="row{r}">{chips}</g>'
+        a, b = (0, -x) if r == 0 else (-x, 0)
+        css += f"@keyframes row{r}{{from{{transform:translateX({n(a)}px)}}to{{transform:translateX({n(b)}px)}}}}.row{r}{{animation:row{r} {46 + r * 8}s linear infinite}}"
+        body += f'<g transform="translate(0 {n((26 + r * 82) * k)})"><g class="row{r}">' + "".join(f'<use href="#row{r}" x="{n(i * x)}"/>' for i in range(3)) + "</g></g>"
+    H = int(200 * k)
+    defs += f'<linearGradient id="edge"><stop offset="0" stop-color="{NIGHT1}"/><stop offset=".1" stop-color="{NIGHT1}" stop-opacity="0"/><stop offset=".9" stop-color="{NIGHT1}" stop-opacity="0"/><stop offset="1" stop-color="{NIGHT1}"/></linearGradient>'
+    bg = f'<rect width="{W}" height="{H}" fill="{NIGHT1}"/>'
+    return panel(W, H, "Tools: " + ", ".join(NAMES[x] for r in ROWS for x in r), css, body + f'<rect width="{W}" height="{H}" fill="url(#edge)"/>', defs, bg=bg)
 
 
 # ---------------------------------------------------------------- projects
@@ -351,74 +333,48 @@ def art_presence():
 
 
 PROJECTS = {
-    "toyota": ("Toyota AI platform", ["Pick a car by chatting, then paint it", "and spin it in 3D."], "Next.js 16, React Three Fiber, FastAPI", SAFFRON, art_toyota),
-    "minerva": ("Minerva", ["Notes that link themselves by meaning,", "with an AI that has read them all."], "Next.js 16, pgvector, LangChain, Tiptap", IRIS, art_minerva),
-    "nutrisense": ("NutriSense AI", ["A supplement catalogue you can question,", "answered from its own data."], "Next.js 16, Express, MongoDB, Gemini", AQUA, art_nutri),
-    "presence": ("Smart Presence AI", ["Class attendance by face check-in,", "with liveness detection and QR backup."], "FastAPI, pgvector, InsightFace, Docker", CORAL, art_presence),
+    "toyota": ("Toyota AI", ["Chat with it. Pick a car.", "Paint it in 3D."], ["next", "react", "three", "fastapi", "supabase", "gemini"], GOLD, art_toyota),
+    "minerva": ("Minerva", ["Notes that find each other.", "AI that read them all."], ["next", "typescript", "prisma", "supabase", "langchain", "gemini"], VIOLET, art_minerva),
+    "nutrisense": ("NutriSense AI", ["Ask your supplements", "anything."], ["next", "typescript", "tailwind", "express", "mongodb", "gemini"], TEAL, art_nutri),
 }
+GLASS = ("#182452", "#0E1638", "#0A102B")
 
 
-def project(t, key):
-    name, desc, tools, c, art = PROJECTS[key]
-    css, body = art()
-    slab, _ = plate(236, c, 18)
-    b = f'<g transform="translate(300 218)">{slab}{body}</g>'
-    b += T(name, 300, 404, 37, t["ink"], 800, 110, "middle")
-    b += "".join(T(l, 300, 444 + i * 32, 24, t["muted"], 450, 97, "middle") for i, l in enumerate(desc))
-    b += T(tools, 300, 516, 21, t["ink"], 550, 97, "middle")
-    # the first row holds the two shorter drawings, so trim the air above them
-    return svg(600, 550, name, css, b, [c], 60 if key in ("toyota", "minerva") else 0)
-
-
-# ---------------------------------------------------------------- swaps
-SWAPS = [
-    ("npm", "pnpm", "One store on disk, strict installs", CORAL),
-    ("Pages Router", "App Router", "Server components by default", SAFFRON),
-    ("Keyword search", "Embeddings", "Matches meaning, not spelling", AQUA),
-    ("Spinners", "Streaming", "The answer appears as it is written", IRIS),
-]
-
-
-def swaps(t, mobile=False):
-    W = 700 if mobile else 1200
-    row, size = (138, 43) if mobile else (92, 42)
-    css = ("@keyframes strike{0%,6%{transform:scaleX(0)}14%,92%{transform:none}97%,100%{transform:scaleX(0)}}"
-           "@keyframes come{0%,11%{transform:translateX(-26px);opacity:0}20%,92%{transform:none;opacity:1}97%,100%{opacity:0;transform:none}}"
-           "@keyframes push{0%,11%{transform:translateX(VARpx)}18%,92%{transform:none}97%,100%{transform:translateX(VARpx)}}"
-           "@keyframes pop{0%,12%{transform:translateY(-46px);opacity:0}20%,92%{transform:none;opacity:1}97%,100%{transform:translateY(-46px);opacity:0}}"
-           ".strike{animation:strike 12s cubic-bezier(.6,0,.2,1) infinite backwards;transform-box:fill-box;transform-origin:0 50%}"
-           ".come{animation:come 12s cubic-bezier(.2,.8,.2,1) infinite backwards}"
-           ".push{animation:push 12s cubic-bezier(.3,1.5,.5,1) infinite backwards}"
-           ".pop{animation:pop 12s cubic-bezier(.3,1.5,.5,1) infinite backwards}")
-    b = ""
-    x_new = 335 if mobile else 380
-    for i, (old, new, why, c) in enumerate(SWAPS):
-        y = 58 + i * row
-        dl = f'style="animation-delay:{i * .55:.2f}s"'
-        old_size = size * (.84 if mobile else .88)
-        o, w = text(old, 6, y, old_size, t["old"], 500, 96)
-        b += o + f'<rect class="strike" {dl} x="0" y="{n(y - old_size * .3)}" width="{n(w + 12)}" height="5" rx="2.5" fill="{c[0]}"/>'
-        if new == "pnpm":  # the p drops in and shoves npm along
-            p, pw = text("p", x_new, y, size, t["ink"], 850, 112)
-            css = css.replace("VAR", n(-pw))
-            b += f'<g class="pop" {dl}>{p}</g><g class="push" {dl}>' + T("npm", x_new + pw, y, size, t["ink"], 850, 112) + "</g>"
-        else:
-            b += f'<g class="come" {dl}>' + T(new, x_new, y, size, t["ink"], 850, 112) + "</g>"
-        if mobile:
-            b += T(why, 6, y + 42, 27, t["muted"], 450, 97)
-        else:
-            b += T(why, 786, y - 6, 21.5, t["muted"], 450, 96)
-        if i < 3:
-            ly = y + (72 if mobile else 32)
-            b += f'<path d="M0 {ly}H{W}" stroke="{t["line"]}" stroke-width="1.5"/>'
-    return svg(W, 58 + row * 3 + (62 if mobile else 34), "Defaults I have replaced", css, b)
+def project(key, flip, mobile):
+    name, desc, logos, glow, art = PROJECTS[key]
+    W, H = (700, 760) if mobile else (1200, 400)
+    css, scene = art()
+    ax, ay, k = (350, 270, 1.5) if mobile else (900 if not flip else 300, 236, 1.42)
+    tx = 48 if mobile else (70 if not flip else 610)
+    ty = 512 if mobile else 128
+    css += ("@keyframes edge{to{stroke-dashoffset:-100}}.edge{animation:edge 5s linear infinite}"
+            "@keyframes beam{0%,100%{opacity:.35}50%{opacity:.8}}.beam{animation:beam 4s ease-in-out infinite}"
+            "@keyframes mote{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-190px);opacity:0}}.mote{opacity:0;animation:mote 5s ease-out infinite}"
+            "@keyframes hop{0%,72%,100%{transform:none}80%{transform:translateY(-13px)}88%{transform:none}93%{transform:translateY(-4px)}}.hop{animation:hop 5s ease-in-out infinite}")
+    h = 118
+    rim = flat(f'<rect x="{-h}" y="{-h}" width="236" height="236" rx="26" fill="none" stroke="{glow}" stroke-opacity=".5" stroke-width="2.5"/>'
+               f'<rect class="edge" x="{-h}" y="{-h}" width="236" height="236" rx="26" fill="none" stroke="{glow}" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="14 36"/>')
+    r = random.Random(key)
+    motes = "".join(f'<circle class="mote" style="animation-delay:{r.uniform(0, 5):.1f}s" cx="{r.uniform(-170, 170):.0f}" cy="{r.uniform(-20, 50):.0f}" r="{r.choice([2, 3, 4])}" fill="{glow}"/>' for _ in range(16))
+    body = (f'<g transform="translate({ax} {ay}) scale({k})"><ellipse class="beam" cx="0" cy="30" rx="270" ry="150" fill="url(#beam)"/>'
+            f'{plate(236, GLASS, 16)[0]}{rim}{scene}{motes}</g>')
+    ts, ds = (62, 35) if mobile else (60, 29)
+    body += T(name, tx, ty, ts, INK, 880, 112)
+    body += "".join(T(l, tx, ty + (54 if mobile else 52) + i * ds * 1.32, ds, MUTED, 480, 98) for i, l in enumerate(desc))
+    for i, lg in enumerate(logos):
+        s = 78 if mobile else 66
+        lx, ly = tx + s / 2 + i * (s + 14), ty + (188 if mobile else 172)
+        body += f'<g class="hop" style="animation-delay:{i * .16:.2f}s"><circle cx="{n(lx)}" cy="{n(ly)}" r="{s / 2}" fill="#0D1433" stroke="#33427E" stroke-width="1.6"/>{logo(lg, lx, ly, s * .56, "p" + lg)}</g>'
+    defs = f'<radialGradient id="beam"><stop offset="0" stop-color="{glow}" stop-opacity=".5"/><stop offset="1" stop-color="{glow}" stop-opacity="0"/></radialGradient>'
+    return panel(W, H, name, css, body, defs, len(key), 60)
 
 
 if __name__ == "__main__":
+    files = {"hero": hero(1200, 640, False), "hero-mobile": hero(700, 900, True), "about": about(False), "about-mobile": about(True),
+             "orbit": orbit(1200, 560, False), "orbit-mobile": orbit(700, 760, True), "marquee": marquee(1200, 1), "marquee-mobile": marquee(700, 1.45)}
+    for i, k in enumerate(PROJECTS):
+        files |= {f"project-{k}": project(k, i % 2 == 1, False), f"project-{k}-mobile": project(k, False, True)}
     OUT.mkdir(exist_ok=True)
-    for mode, t in THEMES.items():
-        files = {"hero": hero(t), "hero-mobile": hero_mobile(t), "swaps": swaps(t), "swaps-mobile": swaps(t, True)}
-        files |= {f"project-{k}": project(t, k) for k in PROJECTS}
-        for name, content in files.items():
-            (OUT / f"{name}-{mode}.svg").write_text(content)
-            print(f"{name}-{mode}.svg  {len(content) / 1024:.0f} KB")
+    for name, content in files.items():
+        (OUT / f"{name}.svg").write_text(content)
+        print(f"{name}.svg  {len(content) / 1024:.0f} KB")
