@@ -7,6 +7,8 @@ import html
 import json
 import os
 import re
+import time
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -25,7 +27,14 @@ def api(path):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "profile-readme"}
     if os.environ.get("GITHUB_TOKEN"):
         headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
-    return json.load(urllib.request.urlopen(urllib.request.Request("https://api.github.com" + path, headers=headers), timeout=30))
+    request = urllib.request.Request("https://api.github.com" + path, headers=headers)
+    for attempt in range(5):
+        try:
+            return json.load(urllib.request.urlopen(request, timeout=30))
+        except urllib.error.HTTPError as error:
+            if error.code < 500 or attempt == 4:  # only the server's own hiccups are worth retrying
+                raise
+            time.sleep(5 * 2 ** attempt)
 
 
 def repositories(owner):
