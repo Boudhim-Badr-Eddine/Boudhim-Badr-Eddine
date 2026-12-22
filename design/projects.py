@@ -19,6 +19,13 @@ NOTES = {
     "Minerva-": "Notes that link themselves by meaning",
     "NutriSense-Ai": "A supplement catalogue you can question",
 }
+# Projects whose code stays private: named and described, never linked. The workflow
+# cannot see private repositories, so these are listed by hand. One that becomes
+# public is picked up automatically and its entry here is ignored.
+PRIVATE = {
+    "toyota-ai-platform": ["TypeScript", "Python", "JavaScript"],
+    "NutriSense-Ai": ["TypeScript", "JavaScript"],
+}
 LOGOS = {"TypeScript": "typescript", "JavaScript": "javascript", "Python": "python"}
 MARKUP = {"CSS", "HTML", "SCSS", "Dockerfile", "Shell", "Makefile", "Mako", "Procfile"}
 
@@ -55,10 +62,19 @@ def chip(language):
     return f"<code>{html.escape(language)}</code>"
 
 
+def title_of(name):
+    words = re.split(r"[-_]+", name.strip("-_"))
+    return html.escape(" ".join("AI" if w.lower() == "ai" else w if w != w.lower() else w.capitalize() for w in words))
+
+
+def private_row(name, languages):
+    return (f'<tr>\n<td><b>{title_of(name)}</b></td>\n<td>{html.escape(NOTES.get(name, "")) or "–"}</td>\n'
+            f'<td>{" ".join(chip(l) for l in languages)}</td>\n<td align="center">–</td>\n<td align="right"><sub>Private code</sub></td>\n</tr>')
+
+
 def row(repo, languages):
     name = repo["name"]
-    words = re.split(r"[-_]+", name.strip("-_"))
-    title = html.escape(" ".join("AI" if w.lower() == "ai" else w if w != w.lower() else w.capitalize() for w in words))
+    title = title_of(name)
     about = html.escape(repo["description"] or NOTES.get(name, ""))
     main = [l for l in sorted(languages, key=languages.get, reverse=True) if l not in MARKUP][:3]
     topics = [f"<code>{html.escape(t)}</code>" for t in repo.get("topics", [])[:4]]
@@ -88,5 +104,8 @@ if __name__ == "__main__":
     repos = repositories(owner)
     if not repos:
         raise SystemExit("No public repositories returned; leaving the table as it is.")
-    write([row(r, api(f"/repos/{r['full_name']}/languages")) for r in repos])
-    print(f"{len(repos)} projects listed")
+    rows = [row(r, api(f"/repos/{r['full_name']}/languages")) for r in repos]
+    public = {r["name"] for r in repos}
+    rows += [private_row(name, languages) for name, languages in PRIVATE.items() if name not in public]
+    write(rows)
+    print(f"{len(rows)} projects listed")

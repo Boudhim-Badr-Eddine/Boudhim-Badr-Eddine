@@ -18,18 +18,18 @@
 <td align="right"><sub>Dec 2026</sub></td>
 </tr>
 <tr>
-<td><a href="https://github.com/Boudhim-Badr-Eddine/toyota-ai-platform"><b>Toyota AI Platform</b></a></td>
+<td><b>Toyota AI Platform</b></td>
 <td>Chat to find your car, then paint it in 3D</td>
 <td><img src="design/logos/typescript-grey.svg" width="18" height="18" alt="TypeScript" title="TypeScript"> <img src="design/logos/python-grey.svg" width="18" height="18" alt="Python" title="Python"> <img src="design/logos/javascript-grey.svg" width="18" height="18" alt="JavaScript" title="JavaScript"></td>
-<td align="center">★ 1</td>
-<td align="right"><sub>Oct 2026</sub></td>
+<td align="center">–</td>
+<td align="right"><sub>Private code</sub></td>
 </tr>
 <tr>
-<td><a href="https://github.com/Boudhim-Badr-Eddine/NutriSense-Ai"><b>NutriSense AI</b></a></td>
+<td><b>NutriSense AI</b></td>
 <td>A supplement catalogue you can question</td>
 <td><img src="design/logos/typescript-grey.svg" width="18" height="18" alt="TypeScript" title="TypeScript"> <img src="design/logos/javascript-grey.svg" width="18" height="18" alt="JavaScript" title="JavaScript"></td>
 <td align="center">–</td>
-<td align="right"><sub>Apr 2026</sub></td>
+<td align="right"><sub>Private code</sub></td>
 </tr>
 </tbody>
 </table>
