@@ -7,7 +7,6 @@ on:
   push:
     branches:
       - main
-      - claude/vigilant-ptolemy-wkayv8
 
 jobs:
   generate:
